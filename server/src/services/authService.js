@@ -114,4 +114,11 @@ const getUserById = async (id) => {
   return user;
 };
 
-module.exports = { registerUser, authenticateUser, getUserById };
+const getUserByUsername = async (username) => {
+  return prisma.user.findUnique({
+    where: { username },
+    select: PUBLIC_USER_FIELDS,
+  });
+};
+
+module.exports = { registerUser, authenticateUser, getUserById, getUserByUsername };

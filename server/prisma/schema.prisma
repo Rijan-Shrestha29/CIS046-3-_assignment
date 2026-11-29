@@ -22,6 +22,8 @@ model User {
   lockedUntil       DateTime?
 
   scores Score[]
+  challengesSent     Challenge[] @relation("challenger")
+  challengesReceived Challenge[] @relation("opponent")
 }
 
 // --- High score + leaderboard data (feature branch coming later) ---
@@ -34,4 +36,33 @@ model Score {
 
   @@index([score])
   @@index([userId])
+}
+
+
+// --- Challenge feature ---
+// A challenge is a 1-vs-1 match. Each participant submits their own score;
+// the challenge auto-completes when both scores are present.
+model Challenge {
+  id           Int             @id @default(autoincrement())
+  challengerId Int
+  opponentId   Int
+  challenger   User            @relation("challenger", fields: [challengerId], references: [id], onDelete: Cascade)
+  opponent     User            @relation("opponent",   fields: [opponentId],   references: [id], onDelete: Cascade)
+
+  status          ChallengeStatus @default(PENDING)
+  challengerScore Int?
+  opponentScore   Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([opponentId, status])
+  @@index([challengerId, status])
+}
+
+enum ChallengeStatus {
+  PENDING
+  ACCEPTED
+  COMPLETED
+  DECLINED
 }

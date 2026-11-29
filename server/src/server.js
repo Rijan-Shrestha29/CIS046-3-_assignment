@@ -18,6 +18,7 @@ const scoreRoutes = require('./routes/scoreRoutes');
 const bananaRoutes = require('./routes/bananaRoutes');
 const { notFound, errorHandler } = require('./middleware/errorMiddleware');
 const { globalLimiter, authLimiter } = require('./middleware/rateLimitMiddleware');
+const challengeRoutes = require('./routes/challengeRoutes');
 
 const app = express();
 app.disable('x-powered-by');
@@ -54,6 +55,7 @@ app.use('/api', globalLimiter);
 app.use('/api/auth', authRoutes);
 app.use('/api/scores', scoreRoutes);
 app.use('/api/banana', bananaRoutes);
+app.use('/api/challenges', challengeRoutes); 
 
 // --- Error handling (must be last) ---
 app.use(notFound);
