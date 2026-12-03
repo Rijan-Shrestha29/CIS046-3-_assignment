@@ -9,36 +9,35 @@
 //   - Start with 3 lives. When lives = 0 → game over.
 //   - Final score = points accumulated this game.
 //
-// Interoperability:
-//   - Banana API (third-party): http://marcconrad.com/uob/banana/api.php
-//   - Backend API: POST /api/scores (requires auth)
-//
-// Event-driven:
-//   - Every round is triggered by the previous round's resolution
-//     (submit → validate → fetch next equation).
+// Challenge mode (optional):
+//   When ?challengeId is present, the game is bound to that challenge.
+//   On game-over, the score is auto-submitted via challengeApi.submitScore
+//   instead of scoreApi.submit. The ResultModal reflects this.
 import { useCallback, useEffect, useState } from 'react';
-import Image from 'next/image';
-import { bananaApi, scoreApi } from '@/lib/api';
+import { useRouter } from 'next/navigation';
+import { bananaApi, scoreApi, challengeApi } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import ResultModal from './ResultModal';
 
 const STARTING_LIVES = 3;
 const POINTS_PER_CORRECT = 5;
 
-export default function GameBoard() {
+export default function GameBoard({ challengeId = null }) {
   const { user } = useAuth();
+  const router = useRouter();
 
   const [lives, setLives]           = useState(STARTING_LIVES);
   const [score, setScore]           = useState(0);
   const [round, setRound]           = useState(1);
-  const [equation, setEquation]     = useState(null);   // { question, solution }
+  const [equation, setEquation]     = useState(null);
   const [answer, setAnswer]         = useState('');
-  const [feedback, setFeedback]     = useState(null);   // 'correct' | 'wrong' | null
+  const [feedback, setFeedback]     = useState(null);
   const [loadingEq, setLoadingEq]   = useState(false);
   const [error, setError]           = useState(null);
   const [gameOver, setGameOver]     = useState(false);
+  const [submitState, setSubmitState] = useState('idle'); // 'idle' | 'submitting' | 'done' | 'error'
+  const [submitError, setSubmitError] = useState(null);
 
-  // --- Fetch a new equation ---
   const fetchEquation = useCallback(async () => {
     setLoadingEq(true);
     setError(null);
@@ -46,21 +45,59 @@ export default function GameBoard() {
     setFeedback(null);
     try {
       const data = await bananaApi.fetchEquation();
-      // Banana API returns { question: "<image url>", solution: <int> }
       setEquation(data);
-    } catch (err) {
+    } catch {
       setError('Could not load equation. Check your connection and try again.');
     } finally {
       setLoadingEq(false);
     }
   }, []);
 
-  // Start first round on mount
-  useEffect(() => {
-    fetchEquation();
-  }, [fetchEquation]);
+  useEffect(() => { fetchEquation(); }, [fetchEquation]);
 
-  // --- Submit an answer ---
+  // --- Auto-submit when the game ends ---
+  // Challenge mode: POST to /api/challenges/:id/score
+  // Free play:     POST to /api/scores (only if logged in)
+  useEffect(() => {
+    if (!gameOver) return;
+
+    const submit = async () => {
+      // Challenge mode
+      if (challengeId) {
+        if (!user) {
+          setSubmitState('error');
+          setSubmitError('You need to be logged in to submit a challenge score.');
+          return;
+        }
+        setSubmitState('submitting');
+        try {
+          await challengeApi.submitScore(challengeId, score);
+          setSubmitState('done');
+        } catch (err) {
+          setSubmitState('error');
+          setSubmitError(err.message || 'Could not submit challenge score.');
+        }
+        return;
+      }
+
+      // Free play — only if logged in
+      if (!user) {
+        setSubmitState('done'); // nothing to submit
+        return;
+      }
+      setSubmitState('submitting');
+      try {
+        await scoreApi.submit(score);
+        setSubmitState('done');
+      } catch (err) {
+        setSubmitState('error');
+        setSubmitError(err.message || 'Could not save score.');
+      }
+    };
+
+    submit();
+  }, [gameOver, challengeId, score, user]);
+
   const submitAnswer = (e) => {
     e.preventDefault();
     if (!equation || !answer.trim()) return;
@@ -73,19 +110,15 @@ export default function GameBoard() {
 
     const correct = numeric === equation.solution;
     let nextLives = lives;
-    let nextScore = score;
-
     if (correct) {
-      nextScore = score + POINTS_PER_CORRECT;
+      setScore((s) => s + POINTS_PER_CORRECT);
       setFeedback('correct');
-      setScore(nextScore);
     } else {
       nextLives = lives - 1;
       setFeedback('wrong');
       setLives(nextLives);
     }
 
-    // Wait briefly so user sees feedback, then progress
     setTimeout(() => {
       if (nextLives <= 0) {
         setGameOver(true);
@@ -96,7 +129,6 @@ export default function GameBoard() {
     }, 700);
   };
 
-  // --- Restart ---
   const restart = () => {
     setLives(STARTING_LIVES);
     setScore(0);
@@ -104,11 +136,21 @@ export default function GameBoard() {
     setGameOver(false);
     setFeedback(null);
     setAnswer('');
+    setSubmitState('idle');
+    setSubmitError(null);
     fetchEquation();
   };
 
+  const exitChallenge = () => router.push('/challenges');
+
   return (
     <div className="max-w-2xl mx-auto px-4 py-8">
+      {challengeId && (
+        <div className="mb-4 text-center text-sm text-muted">
+          ⚔️ Playing a challenge — your score will be submitted automatically.
+        </div>
+      )}
+
       {/* HUD */}
       <div className="flex items-center justify-between mb-6">
         <Lives count={lives} />
@@ -121,9 +163,7 @@ export default function GameBoard() {
 
       {/* Equation card */}
       <div className="bg-surface border border-border rounded-2xl p-6 shadow-xl">
-        <p className="text-sm text-muted mb-3">
-          Solve the equation shown in the image:
-        </p>
+        <p className="text-sm text-muted mb-3">Solve the equation shown in the image:</p>
 
         <div className="flex justify-center items-center min-h-[220px] bg-bg rounded-xl border border-border">
           {loadingEq && <span className="text-muted">Loading equation…</span>}
@@ -134,6 +174,7 @@ export default function GameBoard() {
             </div>
           )}
           {equation && !loadingEq && (
+            // eslint-disable-next-line @next/next/no-img-element
             <img
               src={equation.question}
               alt="Equation to solve"
@@ -143,7 +184,6 @@ export default function GameBoard() {
           )}
         </div>
 
-        {/* Answer form */}
         <form onSubmit={submitAnswer} className="mt-6 flex gap-2">
           <input
             type="number"
@@ -163,7 +203,6 @@ export default function GameBoard() {
           </button>
         </form>
 
-        {/* Feedback */}
         {feedback === 'correct' && (
           <p className="mt-4 text-center text-green-400 font-semibold">
             ✅ Correct! +{POINTS_PER_CORRECT} points
@@ -176,17 +215,19 @@ export default function GameBoard() {
         )}
       </div>
 
-      {/* Rules hint */}
       <p className="text-xs text-muted text-center mt-6">
-        Correct answer: <span className="text-banana">+{POINTS_PER_CORRECT}</span> · Wrong answer: <span className="text-red-400">−1 life</span>
+        Correct: <span className="text-banana">+{POINTS_PER_CORRECT}</span> · Wrong: <span className="text-red-400">−1 life</span>
       </p>
 
-      {/* Game over modal */}
       {gameOver && (
         <ResultModal
           score={score}
           loggedIn={!!user}
+          challengeId={challengeId}
+          submitState={submitState}
+          submitError={submitError}
           onRestart={restart}
+          onExit={exitChallenge}
         />
       )}
     </div>
@@ -197,10 +238,7 @@ function Lives({ count }) {
   return (
     <div className="flex items-center gap-1" aria-label={`${count} lives`}>
       {Array.from({ length: STARTING_LIVES }).map((_, i) => (
-        <span
-          key={i}
-          className={`text-xl transition-opacity ${i < count ? 'opacity-100' : 'opacity-25'}`}
-        >
+        <span key={i} className={`text-xl transition-opacity ${i < count ? 'opacity-100' : 'opacity-25'}`}>
           🍌
         </span>
       ))}
