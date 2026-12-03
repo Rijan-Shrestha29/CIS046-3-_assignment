@@ -59,3 +59,22 @@ export const scoreApi = {
 export const bananaApi = {
   fetchEquation: () => request('/api/banana/question'),
 };
+
+export const challengeApi = {
+  create: (opponentUsername) =>
+    request('/api/challenges', { method: 'POST', body: { opponentUsername } }),
+
+  list: () => request('/api/challenges'),
+
+  accept: (id) =>
+    request(`/api/challenges/${id}/accept`, { method: 'PATCH' }),
+
+  decline: (id) =>
+    request(`/api/challenges/${id}/decline`, { method: 'PATCH' }),
+
+  submitScore: (id, score) =>
+    request(`/api/challenges/${id}/score`, {
+      method: 'PATCH',
+      body: { score },
+    }),
+};
