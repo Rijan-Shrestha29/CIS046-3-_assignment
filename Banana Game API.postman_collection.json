@@ -1,0 +1,1598 @@
+{
+  "info": {
+    "_postman_id": "ff64e38b-1029-46d5-87af-146fbcecd712",
+    "name": "Banana Game API",
+    "description": "Full test collection for the Banana Game backend.\n\nUsage:\n1. Start the backend: cd server && npm run dev\n2. Select the 'Banana Game Local' environment\n3. Run the collection top-to-bottom in the Collection Runner\n\nCovers: auth (register/login/logout/me), scores (submit/leaderboard/stats/highscore),\nbanana API proxy, and negative cases (401/400/409/429).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "37116106",
+    "_collection_link": "https://go.postman.co/collection/37116106-ff64e38b-1029-46d5-87af-146fbcecd712?source=collection_link"
+  },
+  "item": [
+    {
+      "name": "00 — Health",
+      "item": [
+        {
+          "name": "Health check",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Service reports ok', () => {",
+                  "  pm.expect(pm.response.json().status).to.eql('ok');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "health"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Ping",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Echoes the origin', () => {",
+                  "  pm.expect(pm.response.json().message).to.eql('pong from backend');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/ping",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "ping"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "01 — Auth",
+      "item": [
+        {
+          "name": "Register (unique user)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Returns the created user', () => {",
+                  "  pm.expect(body.user).to.have.property('id');",
+                  "  pm.expect(body.user).to.have.property('username');",
+                  "  pm.expect(body.user).to.not.have.property('password');",
+                  "});",
+                  "// Store the username so later requests can reuse it",
+                  "pm.collectionVariables.set('username', body.user.username);",
+                  "pm.collectionVariables.set('userId', body.user.id);",
+                  "// The server sets an httpOnly cookie — Postman's cookie jar keeps it,",
+                  "// but we also persist the JWT so the Authorization header can be used.",
+                  "const setCookie = pm.response.headers.get('Set-Cookie');",
+                  "if (setCookie) {",
+                  "  const match = setCookie.match(/token=([^;]+)/);",
+                  "  if (match) pm.collectionVariables.set('token', match[1]);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Generate a unique username on every run so register never 409s",
+                  "if (!pm.collectionVariables.get('runId')) {",
+                  "  pm.collectionVariables.set('runId', Date.now().toString(36));",
+                  "}",
+                  "pm.collectionVariables.set('testUsername', 'player_' + pm.collectionVariables.get('runId'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{testUsername}}\",\n  \"password\": \"secret123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "register"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Register (duplicate — 409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('409 Conflict', () => pm.response.to.have.status(409));",
+                  "pm.test('Message mentions taken', () => {",
+                  "  pm.expect(pm.response.json().message).to.match(/taken/i);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{testUsername}}\",\n  \"password\": \"secret123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "register"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Register (short password — 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('Message mentions length', () => {",
+                  "  pm.expect(pm.response.json().message).to.match(/6 characters/i);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"shortpass\",\n  \"password\": \"123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "register"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Login (correct — 200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));\nconst body = pm.response.json();\npm.test('Correct user returned', () => {\n  pm.expect(body.user.username).to.eql(pm.collectionVariables.get('testUsername'));\n});\nconst setCookie = pm.response.headers.get('Set-Cookie');\nif (setCookie) {\n  const match = setCookie.match(/token=([^;]+)/);\n  if (match) pm.collectionVariables.set('token', match[1]);\n}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{testUsername}}\",\n  \"password\": \"rijan123\"\n}S",
+              "options": {
+                "raw": {
+                  "language": "text"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Login (wrong password — 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));",
+                  "pm.test('Generic message (no username enumeration)', () => {",
+                  "  pm.expect(pm.response.json().message).to.match(/Invalid credentials/i);",
+                  "});",
+                  "pm.test('No stack in the response', () => {",
+                  "  pm.expect(pm.response.json()).to.not.have.property('stack');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{testUsername}}\",\n  \"password\": \"wrongpass\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Me (session hydration — 200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Correct user', () => {",
+                  "  pm.expect(body.user.username).to.eql(pm.collectionVariables.get('testUsername'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Logout (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const setCookie = pm.response.headers.get('Set-Cookie');",
+                  "pm.test('Cookie cleared', () => {",
+                  "  pm.expect(setCookie).to.include('token=;');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "logout"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Me after logout (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('401 Unauthorized after logout', () => {",
+                  "  pm.expect(pm.response.code).to.eql(401);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "token=",
+                "description": "Force-empty the token cookie so Postman doesn't reuse the jar"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "02 — Login",
+      "item": [
+        {
+          "name": "02 — Login fresh (for scores)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{testUsername}}\",\n  \"password\": \"secret123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Re-establishes the session cookie before the scores tests."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "03 — Scores",
+      "item": [
+        {
+          "name": "Submit score (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Returns the score object', () => {",
+                  "  pm.expect(body.score).to.have.property('id');",
+                  "  pm.expect(body.score).to.have.property('score');",
+                  "  pm.expect(body.score).to.have.property('createdAt');",
+                  "});",
+                  "pm.collectionVariables.set('lastScoreId', body.score.id);",
+                  "pm.collectionVariables.set('lastScoreValue', body.score.score);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"score\": 42\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/scores",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "scores"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Submit score — higher (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"score\": 87\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/scores",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "scores"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Submit score — no auth (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "token=",
+                "description": "Blank cookie to simulate no session"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"score\": 100\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/scores",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "scores"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Submit score — negative (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('Message describes the constraint', () => {",
+                  "  pm.expect(pm.response.json().message).to.match(/between|non-negative/i);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"score\": -5\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/scores",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "scores"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Submit score — non-number (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"score\": \"hacker\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/scores",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "scores"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "My high score",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Returns highScore and gamesPlayed', () => {",
+                  "  pm.expect(body).to.have.property('highScore');",
+                  "  pm.expect(body).to.have.property('gamesPlayed');",
+                  "});",
+                  "pm.test('highScore >= 87 (we submitted that)', () => {",
+                  "  pm.expect(body.highScore).to.be.at.least(87);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/scores/me/highscore",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "scores",
+                "me",
+                "highscore"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "My scores (paginated)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Has pagination metadata', () => {",
+                  "  pm.expect(body).to.include.keys('total', 'page', 'pageSize', 'pages', 'scores');",
+                  "});",
+                  "pm.test('Scores are sorted newest first', () => {",
+                  "  const scores = body.scores;",
+                  "  for (let i = 1; i < scores.length; i++) {",
+                  "    const a = new Date(scores[i - 1].createdAt).getTime();",
+                  "    const b = new Date(scores[i].createdAt).getTime();",
+                  "    pm.expect(a).to.be.at.least(b);",
+                  "  }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/scores/me?page=1&pageSize=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "scores",
+                "me"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "10"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Leaderboard (public)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const board = pm.response.json().leaderboard;",
+                  "pm.test('Returns an array', () => {",
+                  "  pm.expect(board).to.be.an('array');",
+                  "});",
+                  "pm.test('Ranks start at 1 and increment', () => {",
+                  "  board.forEach((row, i) => pm.expect(row.rank).to.eql(i + 1));",
+                  "});",
+                  "pm.test('Sorted by highScore descending', () => {",
+                  "  for (let i = 1; i < board.length; i++) {",
+                  "    pm.expect(board[i].highScore).to.be.at.most(board[i - 1].highScore);",
+                  "  }",
+                  "});",
+                  "pm.test('Each entry has a username', () => {",
+                  "  board.forEach((row) => pm.expect(row.username).to.be.a('string'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/scores/leaderboard?limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "scores",
+                "leaderboard"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Stats (public)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Has expected keys', () => {",
+                  "  pm.expect(body).to.include.keys('totalGames', 'distinctPlayers', 'topScore', 'topPlayer');",
+                  "});",
+                  "pm.test('topScore is a number', () => {",
+                  "  pm.expect(body.topScore).to.be.a('number');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/scores/stats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "scores",
+                "stats"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "04 — Banana API proxy",
+      "item": [
+        {
+          "name": "Fetch equation (fresh each call)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Has question and solution', () => {",
+                  "  pm.expect(body).to.include.keys('question', 'solution');",
+                  "});",
+                  "pm.test('question is an image URL', () => {",
+                  "  pm.expect(body.question).to.match(/^https?:\\/\\//);",
+                  "});",
+                  "pm.test('solution is an integer', () => {",
+                  "  pm.expect(Number.isInteger(body.solution)).to.eql(true);",
+                  "});",
+                  "// Store the solution in case you want to chain a test",
+                  "pm.collectionVariables.set('lastSolution', body.solution);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/banana/question",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "banana",
+                "question"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Fetch equation — second call (proves freshness)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Has question and solution', () => {",
+                  "  pm.expect(body).to.include.keys('question', 'solution');",
+                  "});",
+                  "// Note: the upstream MAY occasionally return the same question,",
+                  "// so we don't hard-assert difference. We just log it.",
+                  "const prev = pm.collectionVariables.get('lastSolution');",
+                  "console.log('Previous solution:', prev, '| Now:', body.solution);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/banana/question",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "banana",
+                "question"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "05 — Negative / security",
+      "item": [
+        {
+          "name": "Unknown route (404, JSON)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('404 Not Found', () => pm.response.to.have.status(404));",
+                  "pm.test('Response is JSON, not HTML', () => {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+                  "});",
+                  "pm.test('No stack trace', () => {",
+                  "  pm.expect(pm.response.json()).to.not.have.property('stack');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/does-not-exist",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "does-not-exist"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Challenges — Happy Path",
+      "item": [
+        {
+          "name": "10 — Alice creates challenge against Bob",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const c = pm.response.json().challenge;",
+                  "pm.test('status PENDING', () => pm.expect(c.status).to.eql('PENDING'));",
+                  "pm.test('challenger is alice', () => pm.expect(c.challenger.username).to.eql('alice'));",
+                  "pm.test('opponent is bob', () => pm.expect(c.opponent.username).to.eql('bob'));",
+                  "pm.collectionVariables.set('challengeId', c.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{aliceCookie}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"opponentUsername\": \"bob\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/challenges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "challenges"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "11 — Bob lists his challenges",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json().challenges;",
+                  "pm.test('at least one challenge', () => pm.expect(list.length).to.be.greaterThan(0));",
+                  "const pending = list.find(c => String(c.id) === pm.collectionVariables.get('challengeId'));",
+                  "pm.test('sees the pending challenge', () => pm.expect(pending).to.exist);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{bobCookie}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/challenges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "challenges"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "12 — Bob accepts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status ACCEPTED', () => pm.expect(pm.response.json().challenge.status).to.eql('ACCEPTED'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{bobCookie}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/challenges/{{challengeId}}/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "challenges",
+                "{{challengeId}}",
+                "accept"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "13 — Alice submits score 42",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const c = pm.response.json().challenge;",
+                  "pm.test('challenger score 42', () => pm.expect(c.challengerScore).to.eql(42));",
+                  "pm.test('still ACCEPTED (bob has not scored)', () => pm.expect(c.status).to.eql('ACCEPTED'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{aliceCookie}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"score\": 42\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/challenges/{{challengeId}}/score",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "challenges",
+                "{{challengeId}}",
+                "score"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "14 — Bob submits score 37 → COMPLETED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const c = pm.response.json().challenge;",
+                  "pm.test('opponent score 37', () => pm.expect(c.opponentScore).to.eql(37));",
+                  "pm.test('challenger score still 42', () => pm.expect(c.challengerScore).to.eql(42));",
+                  "pm.test('status COMPLETED', () => pm.expect(c.status).to.eql('COMPLETED'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{bobCookie}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"score\": 37\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/challenges/{{challengeId}}/score",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "challenges",
+                "{{challengeId}}",
+                "score"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "15 — Alice re-fetches (COMPLETED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const match = pm.response.json().challenges.find(c => String(c.id) === pm.collectionVariables.get('challengeId'));",
+                  "pm.test('challenge COMPLETED', () => pm.expect(match.status).to.eql('COMPLETED'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{aliceCookie}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/challenges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "challenges"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Challenges — Declined Path",
+      "item": [
+        {
+          "name": "20 — Alice challenges Bob again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('status PENDING', () => pm.expect(pm.response.json().challenge.status).to.eql('PENDING'));",
+                  "pm.collectionVariables.set('challengeId', pm.response.json().challenge.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{aliceCookie}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"opponentUsername\": \"bob\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/challenges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "challenges"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "21 — Bob declines",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status DECLINED', () => pm.expect(pm.response.json().challenge.status).to.eql('DECLINED'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{bobCookie}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/challenges/{{challengeId}}/decline",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "challenges",
+                "{{challengeId}}",
+                "decline"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Challenges — Negative Cases",
+      "item": [
+        {
+          "name": "30 — Self-challenge → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('self-challenge message', () => pm.expect(pm.response.json().message).to.match(/cannot challenge yourself/i));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{aliceCookie}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"opponentUsername\": \"alice\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/challenges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "challenges"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "31 — Unknown opponent → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status 404', () => pm.response.to.have.status(404));",
+                  "pm.test('not found message', () => pm.expect(pm.response.json().message).to.match(/opponent not found/i));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{aliceCookie}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"opponentUsername\": \"ghost_user_xyz\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/challenges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "challenges"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "32 — Unauthenticated create → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status 401', () => pm.response.to.have.status(401));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"opponentUsername\": \"bob\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/challenges",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "challenges"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "33 — Accept someone else's challenge → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status is 400/403 (not accepted)', () => {",
+                  "  pm.expect([400, 403]).to.include(pm.response.code);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{aliceCookie}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/challenges/{{challengeId}}/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "challenges",
+                "{{challengeId}}",
+                "accept"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "34 — Double-submit score → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "// Requires a fresh ACCEPTED challenge — run this manually after step 13",
+                  "pm.test('status is 409 or 400', () => {",
+                  "  pm.expect([409, 400]).to.include(pm.response.code);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "{{aliceCookie}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"score\": 999\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/challenges/{{challengeId}}/score",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "challenges",
+                "{{challengeId}}",
+                "score"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Anything to run before every request in the collection goes here."
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Anything to run after every request in the collection goes here."
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "username",
+      "value": ""
+    },
+    {
+      "key": "userId",
+      "value": ""
+    },
+    {
+      "key": "testUsername",
+      "value": ""
+    },
+    {
+      "key": "runId",
+      "value": ""
+    },
+    {
+      "key": "lastScoreId",
+      "value": ""
+    },
+    {
+      "key": "lastScoreValue",
+      "value": ""
+    },
+    {
+      "key": "lastSolution",
+      "value": ""
+    }
+  ]
+}
